@@ -22,7 +22,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Configure Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v5\n        with:\n          enablement: true
       - name: Upload demo
         uses: actions/upload-pages-artifact@v3
         with:
