@@ -12,6 +12,34 @@ async function sendKeyEmail(to:string,name:string,key:string,program:string,days
  const resp=await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Authorization":`Bearer ${apiKey}`,"Content-Type":"application/json"},body:JSON.stringify({from,to:[to],subject:`CCTVG — klucz aktywacyjny do ${program}`,html})});
  const payload=await resp.json().catch(()=>({}));if(!resp.ok)throw new Error(payload.message??"Resend odrzucił wiadomość");return {sent:true,id:payload.id};
 }
+
+// Test-only Stripe catalog synchronization. No live keys or live payments.
+async function stripeCatalog(slug:string,name:string,amount:number,trial:number){
+ const key=Deno.env.get("STRIPE_TEST_SECRET_KEY")??"";
+ if(!/^(sk|rk)_test_/.test(key))throw new Error("Skonfiguruj STRIPE_TEST_SECRET_KEY w Supabase (tryb testowy).");
+ if(!/^[a-z0-9-]{1,80}$/.test(slug)||!name.trim()||!Number.isSafeInteger(amount)||amount<100||amount>10000000||!Number.isInteger(trial)||trial<0||trial>365)throw new Error("Nieprawidłowe parametry abonamentu.");
+ const product="cctvg_"+slug;
+ async function stripe(path:string,params?:Record<string,string>,idem?:string){
+  const headers:Record<string,string>={Authorization:"Bearer "+key,"Stripe-Version":"2026-11-18.endive"};
+  if(params)headers["Content-Type"]="application/x-www-form-urlencoded";
+  if(idem)headers["Idempotency-Key"]=idem;
+  const r=await fetch("https://api.stripe.com/v1/"+path,{method:params?"POST":"GET",headers,body:params?new URLSearchParams(params):undefined});
+  const v=await r.json();if(!r.ok)throw new Error("Stripe: "+(v.error?.code??"request_failed"));
+  if(v.livemode===true)throw new Error("Odrzucono obiekt LIVE");
+  return v;
+ }
+ let p;
+ try{p=await stripe("products/"+product);}catch(e){if(!(e instanceof Error)||e.message!=="Stripe: resource_missing")throw e;p=await stripe("products",{id:product,name,"metadata[cctvg_slug]":slug},"cctvg-product-"+slug);}
+ if(p.metadata?.cctvg_slug!==slug)throw new Error("Konflikt identyfikatora produktu Stripe.");
+ const lookup="cctvg_"+slug+"_"+amount+"_pln_month";
+ const found=await stripe("prices?"+new URLSearchParams({"lookup_keys[0]":lookup,active:"true",limit:"1"}));
+ let price=found.data?.[0];
+ if(!price)price=await stripe("prices",{product,currency:"pln",unit_amount:String(amount),"recurring[interval]":"month",lookup_key:lookup},"cctvg-price-"+lookup);
+ if(price.product!==product||price.unit_amount!==amount||price.currency!=="pln"||price.recurring?.interval!=="month")throw new Error("Niezgodna cena Stripe.");
+ const link=await stripe("payment_links",{"line_items[0][price]":price.id,"line_items[0][quantity]":"1","metadata[cctvg_slug]":slug,"subscription_data[metadata][cctvg_slug]":slug,...(trial?{"subscription_data[trial_period_days]":String(trial)}:{})},"cctvg-link-"+price.id+"-"+trial);
+ return {product_id:p.id,price_id:price.id,payment_url:link.url,mode:"test"};
+}
+
 Deno.serve(async(req)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
  if(req.method!=="POST")return Response.json({error:"Method not allowed"},{status:405,headers:cors});
@@ -30,6 +58,12 @@ Deno.serve(async(req)=>{
   const body=await req.json(),action=String(body.action??"");
   if(action==="dashboard"){const {data,error}=await db.rpc("license_admin_dashboard");if(error)throw error;return Response.json(data,{headers:cors});}
   if(action==="create_program"){const {data,error}=await db.rpc("license_admin_create_program",{p_name:body.name,p_slug:body.slug,p_description:body.description??"",p_max_devices:Number(body.max_devices??1)});if(error)throw error;return Response.json(data,{headers:cors});}
+  if(action==="stripe_sync"){
+   const {data:program,error}=await db.schema("licencje").from("programs").select("slug,name").eq("id",String(body.program_id??"")).single();
+   if(error||!program)throw new Error("Program nie istnieje.");
+   const result=await stripeCatalog(program.slug,program.name,Number(body.amount_minor),Number(body.trial_days??0));
+   return Response.json(result,{headers:cors});
+  }
   if(action==="create_key"){
    const email=String(body.customer_email??"").trim().toLowerCase(),name=String(body.customer_name??"").trim();
    if(!name)throw new Error("Podaj nazwę klienta.");if(email&&!/^\S+@\S+\.\S+$/.test(email))throw new Error("Podaj poprawny adres e-mail.");
