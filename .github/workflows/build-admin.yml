@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     paths: ['admin/**', '.github/workflows/build-admin.yml']
+permissions:
+  contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
