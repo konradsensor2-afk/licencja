@@ -32,7 +32,7 @@ Deno.serve(async(req)=>{
   if(action==="create_program"){const {data,error}=await db.rpc("license_admin_create_program",{p_name:body.name,p_slug:body.slug,p_description:body.description??"",p_max_devices:Number(body.max_devices??1)});if(error)throw error;return Response.json(data,{headers:cors});}
   if(action==="create_key"){
    const email=String(body.customer_email??"").trim().toLowerCase(),name=String(body.customer_name??"").trim();
-   if(!/^\S+@\S+\.\S+$/.test(email)||!name)throw new Error("Podaj imię/nazwę klienta i poprawny adres e-mail.");
+   if(!name)throw new Error("Podaj nazwę klienta.");if(email&&!/^\\S+@\\S+\\.\\S+$/.test(email))throw new Error("Podaj poprawny adres e-mail.");
    const {data:keyData,error:keyError}=await db.rpc("license_admin_create_key",{p_program_id:body.program_id,p_duration_days:body.duration_days===null?null:Number(body.duration_days),p_max_devices:body.max_devices===null?null:Number(body.max_devices)});
    if(keyError)throw keyError;
    const {data:program,error:programError}=await db.schema("licencje").from("programs").select("name").eq("id",body.program_id).single();if(programError)throw programError;
