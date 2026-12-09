@@ -18,6 +18,14 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
+      - name: Prepare reusable activation template
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force generator-template
+          Copy-Item ../installer/LicenseManager.Installer/*.csproj generator-template/
+          Copy-Item ../installer/LicenseManager.Installer/*.xaml generator-template/
+          Copy-Item ../installer/LicenseManager.Installer/*.cs generator-template/
+          Copy-Item desktop/GeneratorMainWindow.xaml.cs generator-template/MainWindow.xaml.cs -Force
       - run: Copy-Item .env.example .env
       - run: npm install --no-audit --no-fund
       - run: npm run desktop:build
