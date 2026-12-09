@@ -27,6 +27,11 @@ Deno.serve(async(req)=>{
    return Response.json({path,token:data.token,signedUrl:data.signedUrl},{headers:cors});
   }
   if(action==="finish_upload"){const {data,error}=await db.rpc("license_admin_set_installer",{p_program_id:body.program_id,p_storage_path:body.path});if(error)throw error;return Response.json(data,{headers:cors});}
+  if(action==="create_download_url"){
+   const path=String(body.path??"");if(!path||path.startsWith("/")||path.includes(".."))return Response.json({error:"Nieprawidłowa ścieżka pliku."},{status:400,headers:cors});
+   const {data,error}=await db.storage.from("license-installers").createSignedUrl(path,3600);if(error)throw error;
+   return Response.json({signedUrl:data.signedUrl,expiresIn:3600},{headers:cors});
+  }
   return Response.json({error:"Nieznana operacja."},{status:400,headers:cors});
  }catch(e){console.error(e);return Response.json({error:e instanceof Error?e.message:"Błąd serwera."},{status:500,headers:cors});}
 });
