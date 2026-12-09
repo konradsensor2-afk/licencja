@@ -13,10 +13,11 @@ app.whenReady().then(()=>{
  });
  server.on('error',()=>{require('electron').dialog.showErrorBox('CCTVG','Port 5173 jest zajęty. Zamknij inne aplikacje i uruchom ponownie.');app.quit();});
  server.listen(5173,'127.0.0.1',()=>{
-  const win=new BrowserWindow({width:1280,height:800,title:'CCTVG Licencja Manager',webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true}});
+  const win=new BrowserWindow({width:1280,height:800,title:'CCTVG Licencja Manager',webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,preload:path.join(__dirname,"preload.cjs")}});
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   win.webContents.on('will-navigate',(e,url)=>{if(new URL(url).origin!=='http://127.0.0.1:5173')e.preventDefault();});
   session.defaultSession.setPermissionRequestHandler((_w,_p,cb)=>cb(false));
+  require('./generator.cjs').register(win);
   win.loadURL('http://127.0.0.1:5173/');win.maximize();
  });
 });
