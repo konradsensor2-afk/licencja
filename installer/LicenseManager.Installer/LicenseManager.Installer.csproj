@@ -9,11 +9,14 @@
     <PlatformTarget>x86</PlatformTarget>
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <AssemblyName>CCTVG.Licencja</AssemblyName>
     <Product>CCTVG Licencja</Product>
     <Title>CCTVG Licencja</Title>
   </PropertyGroup>
   <ItemGroup>
-    <Content Include="appsettings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Always" />
+    <EmbeddedResource Include="appsettings.json" LogicalName="cctvg.config.json" />
+    <EmbeddedResource Include="Magazyn_i_Wysylka.html" LogicalName="cctvg.magazyn.html" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
   </ItemGroup>
 </Project>
