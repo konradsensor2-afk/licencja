@@ -1,7 +1,7 @@
 {
   "name": "license-manager-admin",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
@@ -51,6 +51,15 @@
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true
-    }
+    },
+    "extraResources": [
+      {
+        "from": "generator-template",
+        "to": "generator-template",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ]
   }
 }
