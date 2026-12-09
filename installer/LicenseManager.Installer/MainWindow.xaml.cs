@@ -6,20 +6,23 @@ using System.Windows;
 namespace LicenseManager.Installer;
 public partial class MainWindow : Window {
  private static readonly HttpClient Http = new();
- private readonly InstallerConfig Config;
+ private readonly string ApiUrl;
+ private readonly string ProductCode;
  public MainWindow(){
   InitializeComponent();
   var configPath=System.IO.Path.Combine(AppContext.BaseDirectory,"appsettings.json");
-  Config=JsonSerializer.Deserialize<InstallerConfig>(System.IO.File.ReadAllText(configPath)) ?? new InstallerConfig();
+  using var config=JsonDocument.Parse(System.IO.File.ReadAllText(configPath));
+  ApiUrl=config.RootElement.GetProperty("ApiUrl").GetString()??"";
+  ProductCode=config.RootElement.GetProperty("ProductCode").GetString()??"";
  }
  private async void Activate_Click(object sender,RoutedEventArgs e){
   var key=KeyBox.Text.Trim();
   if(string.IsNullOrWhiteSpace(key)){StatusText.Text="Wpisz klucz CD-Key.";return;}
-  if(Config.ApiUrl.Contains("YOUR_PROJECT")||Config.ProductCode.Contains("YOUR_PRODUCT")){StatusText.Text="Uzupełnij ApiUrl i ProductCode w appsettings.json.";return;}
+  if(ApiUrl.Contains("YOUR_PROJECT")||ProductCode.Contains("YOUR_PRODUCT")||string.IsNullOrWhiteSpace(ProductCode)){StatusText.Text="Uzupełnij ProductCode w appsettings.json.";return;}
   try {
    StatusText.Text="Sprawdzam licencję…";
    ((System.Windows.Controls.Button)sender).IsEnabled=false;
-   var response=await Http.PostAsJsonAsync(Config.ApiUrl,new { license_key=key, product_code=Config.ProductCode, device_id=DeviceId.Get(), device_name=Environment.MachineName });
+   var response=await Http.PostAsJsonAsync(ApiUrl,new { license_key=key, product_code=ProductCode, device_id=DeviceId.Get(), device_name=Environment.MachineName });
    var result=await response.Content.ReadFromJsonAsync<ValidationResponse>();
    if(response.IsSuccessStatusCode && result?.Valid==true){
     StatusText.Text="Licencja aktywna. Możesz kontynuować.";
@@ -30,7 +33,6 @@ public partial class MainWindow : Window {
     finally { ((System.Windows.Controls.Button)sender).IsEnabled=true; }
  }
  private void Cancel_Click(object sender,RoutedEventArgs e)=>Close();
- private sealed class InstallerConfig { public string ApiUrl {get;set;}=""; public string ProductCode {get;set;}=""; }
  private sealed class ValidationResponse { [JsonPropertyName("valid")] public bool Valid{get;set;} [JsonPropertyName("message")] public string? Message{get;set;} }
 }
 internal static class DeviceId {
