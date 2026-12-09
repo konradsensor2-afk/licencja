@@ -26,6 +26,23 @@ jobs:
           Copy-Item ../installer/LicenseManager.Installer/*.xaml generator-template/
           Copy-Item ../installer/LicenseManager.Installer/*.cs generator-template/
           Copy-Item desktop/GeneratorMainWindow.xaml.cs generator-template/MainWindow.xaml.cs -Force
+      - name: Validate desktop JavaScript
+        run: |
+          node --check desktop/main.cjs
+          node --check desktop/preload.cjs
+          node --check desktop/generator.cjs
+      - name: Smoke build generated x86 activation package
+        shell: pwsh
+        run: |
+          Copy-Item generator-template smoke-template -Recurse
+          $p = 'smoke-template/LicenseManager.Installer.csproj'
+          (Get-Content $p -Raw).Replace('Magazyn_i_Wysylka.html','payload.bin').Replace('cctvg.magazyn.html','cctvg.payload') | Set-Content $p
+          '<html><body>Smoke test</body></html>' | Set-Content smoke-template/payload.bin
+          '{"ApiUrl":"https://kssagkxicloqifejauvf.supabase.co/functions/v1/validate-license","ProductCode":"smoke-test","ProductName":"Smoke Test","PayloadType":"html"}' | Set-Content smoke-template/appsettings.json
+          dotnet publish $p -c Release -r win-x86 --self-contained true -o smoke-output
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path smoke-output/CCTVG.Licencja.exe)) { throw 'Missing generated executable' }
+          Remove-Item smoke-template,smoke-output -Recurse -Force
       - run: Copy-Item .env.example .env
       - run: npm install --no-audit --no-fund
       - run: npm run desktop:build
