@@ -1,0 +1,1 @@
+namespace LicenseManager.Installer; public partial class App : System.Windows.Application { }
