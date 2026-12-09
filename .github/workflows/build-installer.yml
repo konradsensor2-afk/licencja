@@ -12,9 +12,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
-      - name: Publish
-        run: dotnet publish installer/LicenseManager.Installer/LicenseManager.Installer.csproj -c Release -r win-x64 --self-contained true
+      - name: Publish 32-bit installer
+        run: dotnet publish installer/LicenseManager.Installer/LicenseManager.Installer.csproj -c Release -r win-x86 --self-contained true -p:PlatformTarget=x86
       - uses: actions/upload-artifact@v4
         with:
-          name: LicenseManager-Installer-win-x64
-          path: installer/LicenseManager.Installer/bin/Release/net8.0-windows/win-x64/publish/
+          name: LicenseManager-Installer-win-x86
+          path: installer/LicenseManager.Installer/bin/Release/net8.0-windows/win-x86/publish/
