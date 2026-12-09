@@ -49,5 +49,5 @@ function App(){
  </>}
  </main></div>;
 }
-function Table({title,headers,rows}:{title:string;headers:string[];rows:(string|number)[][]}){return <section className="panel table-panel"><h2>{title}</h2><div className="table-scroll"><table><thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{rows.length?rows.map((r,i)=><tr key={i}>{r.map((v,j)=><td key={j}>{v}</td>)}</tr>):<tr><td colSpan={headers.length} className="empty">Brak danych</td></tr>}</tbody></table></div></section>}
+function Table({title,headers,rows}:{title:string;headers:string[];rows:React.ReactNode[][]}){return <section className="panel table-panel"><h2>{title}</h2><div className="table-scroll"><table><thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{rows.length?rows.map((r,i)=><tr key={i}>{r.map((v,j)=><td key={j}>{v}</td>)}</tr>):<tr><td colSpan={headers.length} className="empty">Brak danych</td></tr>}</tbody></table></div></section>}
 createRoot(document.getElementById("root")!).render(<App/>);
