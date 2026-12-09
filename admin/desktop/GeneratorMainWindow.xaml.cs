@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 using System.Windows;
 namespace LicenseManager.Installer;
 public partial class MainWindow : Window {
- private static readonly HttpClient Http = new();
+ private static readonly HttpClient Http = new(){Timeout=TimeSpan.FromSeconds(15)};
  private readonly string ApiUrl;
  private readonly string ProductCode;
  private readonly string ProductName;
@@ -15,6 +15,7 @@ public partial class MainWindow : Window {
   using var stream=typeof(MainWindow).Assembly.GetManifestResourceStream("cctvg.config.json") ?? throw new InvalidOperationException("Brak konfiguracji");
   using var config=JsonDocument.Parse(stream);
   ApiUrl=config.RootElement.GetProperty("ApiUrl").GetString()??"";
+  if(ApiUrl!="https://kssagkxicloqifejauvf.supabase.co/functions/v1/validate-license")throw new InvalidOperationException("Nieprawidłowy serwer licencji.");
   ProductCode=config.RootElement.GetProperty("ProductCode").GetString()??"";
   ProductName=config.RootElement.GetProperty("ProductName").GetString()??ProductCode;
   PayloadType=config.RootElement.GetProperty("PayloadType").GetString()??"html";
@@ -22,6 +23,7 @@ public partial class MainWindow : Window {
  }
  private async void Activate_Click(object sender,RoutedEventArgs e){
   var key=KeyBox.Text.Trim();
+  if(key.Length>256){StatusText.Text="Nieprawidłowy klucz.";return;}
   if(string.IsNullOrWhiteSpace(key)){StatusText.Text="Wpisz klucz CD-Key.";return;}
   if(ApiUrl.Contains("YOUR_PROJECT")||ProductCode.Contains("YOUR_PRODUCT")||string.IsNullOrWhiteSpace(ProductCode)){StatusText.Text="Uzupełnij ProductCode w appsettings.json.";return;}
   try {
@@ -30,7 +32,7 @@ public partial class MainWindow : Window {
    var response=await Http.PostAsJsonAsync(ApiUrl,new { license_key=key, product_code=ProductCode, device_id=DeviceId.Get(), device_name=Environment.MachineName });
    var result=await response.Content.ReadFromJsonAsync<ValidationResponse>();
    if(response.IsSuccessStatusCode && result?.Valid==true){
-    StatusText.Text="Licencja aktywna. Uruchamiam magazyn…";
+    StatusText.Text="Licencja aktywna. Uruchamiam program…";
     if(PayloadType=="html"){await OpenWarehouse(key);Hide();}else{await InstallPayload();StatusText.Text="Pakiet przekazany do instalacji.";}
    } else StatusText.Text=result?.Message ?? "Nie udało się aktywować licencji.";
   } catch(HttpRequestException){StatusText.Text="Brak połączenia z serwerem licencji.";}
@@ -63,6 +65,9 @@ public partial class MainWindow : Window {
    await browser.EnsureCoreWebView2Async(env);
    browser.CoreWebView2.SetVirtualHostNameToFolderMapping("magazyn.cctvg.local",assets,Microsoft.Web.WebView2.Core.CoreWebView2HostResourceAccessKind.Deny);
    browser.CoreWebView2.Settings.AreDevToolsEnabled=false;
+   browser.CoreWebView2.Settings.AreHostObjectsAllowed=false;
+   browser.CoreWebView2.Settings.IsWebMessageEnabled=false;
+   browser.CoreWebView2.PermissionRequested+=(_,args)=>args.State=Microsoft.Web.WebView2.Core.CoreWebView2PermissionState.Deny;
    browser.CoreWebView2.Settings.AreDefaultContextMenusEnabled=false;
    browser.CoreWebView2.NavigationStarting+=(_,args)=>{if(!args.Uri.StartsWith("https://magazyn.cctvg.local/",StringComparison.OrdinalIgnoreCase))args.Cancel=true;};
    browser.CoreWebView2.NewWindowRequested+=(_,args)=>args.Handled=true;
@@ -77,7 +82,12 @@ public partial class MainWindow : Window {
   using(var src=typeof(MainWindow).Assembly.GetManifestResourceStream("cctvg.payload") ?? throw new InvalidOperationException("Brak pakietu"))
   using(var dst=System.IO.File.Create(file))await src.CopyToAsync(dst);
   if(PayloadType=="zip"){
-   var dest=System.IO.Path.Combine(root,"files");System.IO.Compression.ZipFile.ExtractToDirectory(file,dest);
+   var dest=System.IO.Path.Combine(root,"files");
+   using(var archive=System.IO.Compression.ZipFile.OpenRead(file)){
+    if(archive.Entries.Count>5000||archive.Entries.Sum(x=>x.Length)>1024L*1024*1024)throw new InvalidOperationException("Archiwum przekracza dozwolony rozmiar.");
+    foreach(var entry in archive.Entries){var full=System.IO.Path.GetFullPath(System.IO.Path.Combine(dest,entry.FullName));if(!full.StartsWith(System.IO.Path.GetFullPath(dest)+System.IO.Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)||entry.FullName.Contains(':'))throw new InvalidOperationException("Nieprawidłowa ścieżka w ZIP.");}
+   }
+   System.IO.Compression.ZipFile.ExtractToDirectory(file,dest);
    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dest){UseShellExecute=true});
   }else if(PayloadType=="exe"){
    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file){UseShellExecute=true,WorkingDirectory=root});
