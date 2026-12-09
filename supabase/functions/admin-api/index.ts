@@ -1,6 +1,17 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS"};
 function secretKey(){const raw=Deno.env.get("SUPABASE_SECRET_KEYS");if(raw){try{return JSON.parse(raw).default as string;}catch{}}return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??"";}
+const BRAND="CCTVG Szewc Konrad";
+const CONTACT_EMAIL="Konradszewcctvg@gmail.com";
+const PHONE="731 263 588";
+async function sendKeyEmail(to:string,name:string,key:string,program:string,days:number|null){
+ const apiKey=Deno.env.get("RESEND_API_KEY");if(!apiKey)return {sent:false,error:"Brak konfiguracji RESEND_API_KEY"};
+ const from=Deno.env.get("RESEND_FROM_EMAIL");if(!from)return {sent:false,error:"Brak konfiguracji RESEND_FROM_EMAIL"};
+ const safe=(s:string)=>s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!));
+ const html=`<div style="font-family:Arial,sans-serif;color:#17202a;max-width:600px;margin:auto"><h2 style="color:#168b20">CCTVG — Twój klucz aktywacyjny</h2><p>Dzień dobry ${safe(name)},</p><p>Przygotowaliśmy klucz do programu <b>${safe(program)}</b>.</p><div style="padding:18px;background:#101820;color:#39ff14;font-size:22px;font-weight:bold;letter-spacing:2px;text-align:center;border-radius:8px">${safe(key)}</div><p>Wpisz klucz w oknie aktywacji programu. Licencja: ${days===null?"bezterminowa":days+" dni"}.</p><hr/><p><b>${BRAND}</b><br/>Serwis<br/>Telefon: ${PHONE}<br/>E-mail: ${CONTACT_EMAIL}</p></div>`;
+ const resp=await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Authorization":`Bearer ${apiKey}`,"Content-Type":"application/json"},body:JSON.stringify({from,to:[to],subject:`CCTVG — klucz aktywacyjny do ${program}`,html})});
+ const payload=await resp.json().catch(()=>({}));if(!resp.ok)throw new Error(payload.message??"Resend odrzucił wiadomość");return {sent:true,id:payload.id};
+}
 Deno.serve(async(req)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
  if(req.method!=="POST")return Response.json({error:"Method not allowed"},{status:405,headers:cors});
@@ -19,7 +30,17 @@ Deno.serve(async(req)=>{
   const body=await req.json(),action=String(body.action??"");
   if(action==="dashboard"){const {data,error}=await db.rpc("license_admin_dashboard");if(error)throw error;return Response.json(data,{headers:cors});}
   if(action==="create_program"){const {data,error}=await db.rpc("license_admin_create_program",{p_name:body.name,p_slug:body.slug,p_description:body.description??"",p_max_devices:Number(body.max_devices??1)});if(error)throw error;return Response.json(data,{headers:cors});}
-  if(action==="create_key"){const {data,error}=await db.rpc("license_admin_create_key",{p_program_id:body.program_id,p_duration_days:body.duration_days===null?null:Number(body.duration_days),p_max_devices:body.max_devices===null?null:Number(body.max_devices)});if(error)throw error;return Response.json(data,{headers:cors});}
+  if(action==="create_key"){
+   const email=String(body.customer_email??"").trim().toLowerCase(),name=String(body.customer_name??"").trim();
+   if(!/^\S+@\S+\.\S+$/.test(email)||!name)throw new Error("Podaj imię/nazwę klienta i poprawny adres e-mail.");
+   const {data:keyData,error:keyError}=await db.rpc("license_admin_create_key",{p_program_id:body.program_id,p_duration_days:body.duration_days===null?null:Number(body.duration_days),p_max_devices:body.max_devices===null?null:Number(body.max_devices)});
+   if(keyError)throw keyError;
+   const {data:program,error:programError}=await db.schema("licencje").from("programs").select("name").eq("id",body.program_id).single();if(programError)throw programError;
+   const {error:updateError}=await db.schema("licencje").from("cd_keys").update({customer_name:name,customer_email:email}).eq("id",keyData.id);if(updateError)throw updateError;
+   let mail:{sent:boolean;error?:string}|null=null;if(email){try{mail=await sendKeyEmail(email,name,keyData.license_key,program.name,body.duration_days===null?null:Number(body.duration_days));}catch(e){mail={sent:false,error:e instanceof Error?e.message:"Błąd wysyłki"};}}
+   const {error:logError}=await db.schema("licencje").from("cd_keys").update({email_status:mail?.sent?"sent":email?"failed":"not_sent",email_sent_at:mail?.sent?new Date().toISOString():null,email_error:email?(mail?.sent?null:mail?.error):null}).eq("id",keyData.id);if(logError)console.error("Email status save failed",logError);
+   return Response.json({id:keyData.id,license_key:keyData.license_key,email_sent:mail?.sent??false,email_error:email?(mail?.sent?null:mail?.error):null},{headers:cors});
+  }
   if(action==="create_upload_url"){
    const programId=String(body.program_id??""),fileName=String(body.file_name??"installer.exe").replace(/[^a-zA-Z0-9._-]/g,"_");
    if(!programId||!fileName.toLowerCase().endsWith(".exe"))return Response.json({error:"Wybierz plik EXE i program."},{status:400,headers:cors});
