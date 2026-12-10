@@ -115,11 +115,11 @@ Deno.serve(async(req)=>{
   }
   if(action==="create_upload_url"){
    const programId=String(body.program_id??""),fileName=String(body.file_name??"installer.exe").replace(/[^a-zA-Z0-9._-]/g,"_");
-   if(!programId||!fileName.toLowerCase().endsWith(".exe"))return Response.json({error:"Wybierz plik EXE i program."},{status:400,headers:cors});
+   if(! /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(programId)||! /\.(exe|apk)$/i.test(fileName))return Response.json({error:"Wybierz plik EXE lub APK i program."},{status:400,headers:cors});
    const path=programId+"/"+crypto.randomUUID()+"-"+fileName;const {data,error}=await db.storage.from("license-installers").createSignedUploadUrl(path);if(error)throw error;
    return Response.json({path,token:data.token,signedUrl:data.signedUrl},{headers:cors});
   }
-  if(action==="finish_upload"){const {data,error}=await db.rpc("license_admin_set_installer",{p_program_id:body.program_id,p_storage_path:body.path});if(error)throw error;return Response.json(data,{headers:cors});}
+  if(action==="finish_upload"){const id=String(body.program_id??""),path=String(body.path??"");if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)||!path.startsWith(id+"/")||! /\.(exe|apk)$/i.test(path)||path.includes("..")||path.split("/").length!==2)return Response.json({error:"Nieprawidłowa ścieżka instalatora."},{status:400,headers:cors});const {data,error}=await db.rpc("license_admin_set_installer",{p_program_id:body.program_id,p_storage_path:body.path});if(error)throw error;return Response.json(data,{headers:cors});}
   if(action==="create_download_url"){
    const path=String(body.path??"");if(!path||path.startsWith("/")||path.includes(".."))return Response.json({error:"Nieprawidłowa ścieżka pliku."},{status:400,headers:cors});
    const {data,error}=await db.storage.from("license-installers").createSignedUrl(path,3600);if(error)throw error;
