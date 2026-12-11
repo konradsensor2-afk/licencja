@@ -2,7 +2,8 @@ import React from "react";
 import {createRoot} from "react-dom/client";
 import {createClient,Session} from "@supabase/supabase-js";
 import "./style.css";
-const supabase=createClient(import.meta.env.VITE_SUPABASE_URL,import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY);
+// Public client configuration; all administrator permissions are checked by the server.
+const supabase=createClient(import.meta.env.VITE_SUPABASE_URL || "https://kssagkxicloqifejauvf.supabase.co",import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_olZp57eNCOWRu1MyXLu5HQ_An8_eFBH");
 type Program={id:string;name:string;slug:string;description:string|null;max_devices:number;is_active:boolean;installer_path:string|null};
 type Data={programs:number;keys:number;licenses_active:number;devices:number;subscriptions:number;payments:number;program_list:Program[];key_list:any[];license_list:any[];device_list:any[];subscription_list:any[];payment_list:any[]};
 const nav=[["Pulpit","◫"],["Programy","▣"],["Klucze CD-Key","⌘"],["Pakiety licencji","▦"],["Licencje","◈"],["Urządzenia","▤"],["Cennik sklepu","▦"],["Abonamenty","↻"],["Płatności","◇"],["Instalatory EXE","⇧"],["Generator instalatorów","⚙"]];
