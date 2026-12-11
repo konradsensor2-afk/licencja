@@ -1,0 +1,20 @@
+{
+  "name": "CCTVG License Manager",
+  "short_name": "CCTVG Licencje",
+  "description": "Mobilny panel administratora licencji CCTVG",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#050907",
+  "theme_color": "#050907",
+  "lang": "pl",
+  "icons": [
+    {
+      "src": "/cctvg-key.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
