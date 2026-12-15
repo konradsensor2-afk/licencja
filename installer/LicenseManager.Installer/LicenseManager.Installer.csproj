@@ -18,5 +18,6 @@
     <EmbeddedResource Include="appsettings.json" LogicalName="cctvg.config.json" />
     <EmbeddedResource Include="Magazyn_i_Wysylka.html" LogicalName="cctvg.magazyn.html" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
   </ItemGroup>
 </Project>

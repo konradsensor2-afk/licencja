@@ -33,7 +33,7 @@ public partial class MainWindow : Window {
    var result=await response.Content.ReadFromJsonAsync<ValidationResponse>();
    if(response.IsSuccessStatusCode && result?.Valid==true){
     StatusText.Text="Licencja aktywna. Uruchamiam program…";
-    if(PayloadType=="html"){await OpenWarehouse(key);Hide();}else{await InstallPayload();StatusText.Text="Pakiet przekazany do instalacji.";}
+    if(PayloadType=="html"){await OpenWarehouse(key);Hide();}else{await InstallPayload(key);}
    } else StatusText.Text=result?.Message ?? "Nie udało się aktywować licencji.";
   } catch(HttpRequestException){StatusText.Text="Brak połączenia z serwerem licencji.";}
     catch(Exception ex){StatusText.Text="Błąd: "+ex.Message;}
@@ -75,7 +75,7 @@ public partial class MainWindow : Window {
    window.Show();timer.Start();
   }catch{browser.Dispose();throw;}
  }
- private async Task InstallPayload(){
+ private async Task InstallPayload(string key){
   var root=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"CCTVG",ProductCode,"package-"+Guid.NewGuid().ToString("N"));
   System.IO.Directory.CreateDirectory(root);
   var file=System.IO.Path.Combine(root,PayloadType=="zip"?"package.zip":"setup.exe");
@@ -90,7 +90,18 @@ public partial class MainWindow : Window {
    System.IO.Compression.ZipFile.ExtractToDirectory(file,dest);
    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dest){UseShellExecute=true});
   }else if(PayloadType=="exe"){
-   System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file){UseShellExecute=true,WorkingDirectory=root});
+   // Instalacja programu + strażnik licencji (sprawdza klucz przy każdym starcie i co 5 minut).
+   StatusText.Text="Przygotowuję strażnika licencji…";
+   await Task.Run(()=>Guard.Prepare(key,ProductCode,ProductName,ApiUrl));
+   var started=DateTime.UtcNow;
+   using(var setup=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file){UseShellExecute=true,WorkingDirectory=root})){
+    StatusText.Text="Trwa instalacja programu… Dokończ ją w oknie instalatora.";
+    if(setup!=null)await setup.WaitForExitAsync();
+   }
+   var hooked=0;
+   for(var i=0;i<200&&hooked==0;i++){hooked=Guard.HookShortcuts(ProductCode,started);if(hooked==0){StatusText.Text="Czekam na zakończenie instalacji…";await Task.Delay(3000);}}
+   StatusText.Text=hooked>0?"Gotowe. Uruchamiaj program skrótem z pulpitu lub menu Start – licencja jest sprawdzana automatycznie.":"Instalacja zakończona, ale nie znaleziono skrótu programu. Skontaktuj się z CCTVG: 731 263 588.";
+   return;
   }else throw new InvalidOperationException("Nieobsługiwany format.");
  }
  private void Cancel_Click(object sender,RoutedEventArgs e)=>Close();
